@@ -66,8 +66,7 @@ return [
     'api_help' => 'Utilisez ces points de terminaison pour déclencher la génération et la livraison d\'EPUB à partir d\'appareils ou de scripts externes.',
     'api_url' => 'Votre URL API personnelle',
     'api_url_help' => 'Gardez ce jeton secret. Il permet à quiconque de déclencher des exportations pour votre compte.',
-    'api_examples' => 'Exemples d\'utilisation'
-];
+    'api_examples' => 'Exemples d\'utilisation',
     'push_auto_title' => 'Paramètres Auto Push',
     'push_auto_desc' => 'Configurez la livraison automatique vers votre liseuse e-ink.',
     'test_connection' => 'Tester la connexion',
