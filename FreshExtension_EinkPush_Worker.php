@@ -69,7 +69,12 @@ $screenWidth = $bg['screenWidth'] ?? 800;
 $screenHeight = $bg['screenHeight'] ?? 600;
 $fontSize = $bg['fontSize'] ?? 14;
 $readabilityUrl = $bg['readabilityUrl'] ?? '';
-$user = $bg['username'] ?? 'shur3d';
+$user = (string)($bg['username'] ?? '');
+$saveDir = rtrim((string)($bg['saveDir'] ?? ''), '/');
+if ($user === '') {
+    file_put_contents($progressFile, json_encode(['step' => 'error', 'message' => 'No FreshRSS user given to worker', 'time' => microtime(true)]), LOCK_EX);
+    exit(1);
+}
 
 $write = function($step, $msg, $extra = []) use ($progressFile, $log) {
     $payload = [
@@ -230,6 +235,14 @@ foreach ($sources as $key => $srcCfg) {
 }
 
 if (empty($paths)) {
+    if ($mode === 'save') {
+        try {
+            $uconf = FreshRSS_Context::userConf();
+            $uconf->EinkPush_last_auto_save_status = 'empty';
+            $uconf->save();
+        } catch (Throwable $e) {
+        }
+    }
     $write('no_content', 'No articles found');
     exit(0);
 }
@@ -264,6 +277,49 @@ if ($mode === 'push') {
         $write('done_with_errors', $success . ' ok, ' . $failed . ' failed', ['success' => $success, 'failed' => $failed, 'generatedSources' => array_keys($paths)]);
     }
     $log('DONE success=' . $success . ' failed=' . $failed);
+} elseif ($mode === 'save') {
+    // Scheduled save: copy each EPUB into a folder (e.g. Calibre ingest) and
+    // treat that as delivery, so mark-as-read / un-favorite cleanup runs here.
+    $saved = [];
+    $failed = 0;
+    if ($saveDir === '' || (!is_dir($saveDir) && !@mkdir($saveDir, 0775, true)) || !is_writable($saveDir)) {
+        $write('error', 'Save folder not writable: ' . $saveDir);
+        $failed = count($paths);
+    } else {
+        foreach ($paths as $sourceKey => $path) {
+            $name = pathinfo($path, PATHINFO_FILENAME);
+            // Files without a timestamp get the date, so each day is its own book
+            if (!preg_match('/_\d{8}_\d{6}$/', $name)) {
+                $name .= '_' . date('Y-m-d');
+            }
+            $target = $saveDir . '/' . $name . '.epub';
+            $write('saving', 'Saving ' . basename($target), ['source' => $helper->sourceLabel($sourceKey)]);
+            if (@copy($path, $target)) {
+                @chmod($target, 0664);
+                $saved[$sourceKey] = $path;
+                @unlink($path);
+                @unlink(dirname($path) . '/' . basename($path, '.epub') . '_entries.json');
+                $log('Saved: ' . $target);
+            } else {
+                $failed++;
+                $log('Save FAILED: ' . $target);
+            }
+        }
+    }
+
+    if (!empty($saved)) {
+        EinkPush_PostPush::cleanupEntries(array_intersect_key($sourceEntryIds, $saved), $sources, $saved);
+    }
+    $helper->logPush('Auto Save', $failed === 0, count($saved) . ' saved to ' . $saveDir . ($failed ? ", $failed failed" : ''));
+    try {
+        $uconf = FreshRSS_Context::userConf();
+        $uconf->EinkPush_last_auto_save_status = $failed === 0 ? 'success' : (empty($saved) ? 'error' : 'partial');
+        $uconf->save();
+    } catch (Throwable $e) {
+        $log('Status save error: ' . $e->getMessage());
+    }
+    $write($failed === 0 ? 'done' : 'done_with_errors', 'Saved ' . count($saved) . ' EPUB(s)', ['success' => count($saved), 'failed' => $failed]);
+    $log('DONE saved=' . count($saved) . ' failed=' . $failed);
 } else {
     // Generate-only mode: no immediate cleanup.
     // Sidecar files written above track entry IDs.

@@ -1,12 +1,15 @@
 <?php
 
 class EinkPushExtension extends Minz_Extension {
-    const VERSION = '1.2.2';
+    const VERSION = '1.3.0';
 
     public function init() {
         $this->registerController('EinkPush');
         $this->registerTranslates();
-        
+        // Fired once per user on every feed refresh by FreshRSS's own cron
+        // (actualize_script.php), so auto-save needs no page load or daemon.
+        $this->registerHook('freshrss_user_maintenance', [$this, 'autoSaveHook']);
+
         $conf = FreshRSS_Context::$user_conf;
         if ($conf) {
             $this->ensureDaemon();
@@ -162,6 +165,12 @@ class EinkPushExtension extends Minz_Extension {
             }
             $conf->EinkPush_readability_url = rtrim($readaUrl, '/');
 
+            // Auto-save to folder (e.g. Calibre ingest)
+            $conf->EinkPush_auto_save_enabled = !empty($_POST['auto_save_enabled']) ? 1 : 0;
+            $saveTime = trim((string) Minz_Request::param('auto_save_time', '06:00', true));
+            $conf->EinkPush_auto_save_time = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $saveTime) ? $saveTime : '06:00';
+            $conf->EinkPush_save_dir = rtrim(trim((string) Minz_Request::param('save_dir', '', true)), '/');
+
             // Per-source settings (read directly from $_POST to preserve nested arrays)
             $posted = isset($_POST['sources']) && is_array($_POST['sources']) ? $_POST['sources'] : [];
             $sources = [];
@@ -253,6 +262,11 @@ class EinkPushExtension extends Minz_Extension {
             'readability_url' => $conf->EinkPush_readability_url,
             'device_address' => $conf->EinkPush_device_address,
             'folder_name' => $conf->EinkPush_folder_name,
+            'auto_save_enabled' => $conf->EinkPush_auto_save_enabled,
+            'auto_save_time'  => $conf->EinkPush_auto_save_time,
+            'save_dir'        => $conf->EinkPush_save_dir,
+            'last_auto_save'  => $conf->EinkPush_last_auto_save,
+            'last_auto_save_status' => $conf->EinkPush_last_auto_save_status,
         ];
     }
 
@@ -286,6 +300,11 @@ class EinkPushExtension extends Minz_Extension {
             'EinkPush_push_retries'   => 3,
             'EinkPush_push_token'     => '',
             'EinkPush_readability_url'=> '',
+            'EinkPush_auto_save_enabled' => 0,
+            'EinkPush_auto_save_time' => '06:00',
+            'EinkPush_save_dir'       => '',
+            'EinkPush_last_auto_save' => 0,
+            'EinkPush_last_auto_save_status' => '',
         ];
         $dirty = false;
         foreach ($defaults as $key => $value) {
@@ -310,6 +329,82 @@ class EinkPushExtension extends Minz_Extension {
             @mkdir($dir, 0770, true);
         }
         return $dir;
+    }
+
+    /**
+     * Timestamp of today's scheduled save time, in the user's timezone.
+     */
+    private function autoSaveScheduledToday($conf): int {
+        $tzName = (string)($conf->timezone ?? '');
+        try {
+            $tz = new DateTimeZone($tzName !== '' ? $tzName : date_default_timezone_get());
+        } catch (Throwable $e) {
+            $tz = new DateTimeZone(date_default_timezone_get());
+        }
+        $time = (string)($conf->EinkPush_auto_save_time ?? '06:00');
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) $time = '06:00';
+        return (new DateTimeImmutable('today ' . $time, $tz))->getTimestamp();
+    }
+
+    /**
+     * Hook: runs for each user on every FreshRSS feed refresh (cron).
+     * Once per day, after the configured time, generates EPUBs for all
+     * enabled sources and copies them into the save folder.
+     */
+    public function autoSaveHook(): void {
+        try {
+            $conf = FreshRSS_Context::$user_conf;
+            $user = (string)(Minz_User::name() ?? '');
+            if (!$conf || $user === '' || (int)($conf->EinkPush_auto_save_enabled) <= 0) return;
+            $saveDir = (string)($conf->EinkPush_save_dir ?? '');
+            if ($saveDir === '') return;
+
+            $due = $this->autoSaveScheduledToday($conf);
+            if (time() < $due || (int)($conf->EinkPush_last_auto_save ?? 0) >= $due) return;
+
+            $sources = $conf->EinkPush_sources ?? [];
+            if (!is_array($sources) || empty(array_filter($sources, fn($s) => !empty($s['enabled'])))) return;
+
+            // Claim this slot first so overlapping cron runs don't double-save
+            $conf->EinkPush_last_auto_save = time();
+            $conf->EinkPush_last_auto_save_status = 'running';
+            $conf->save();
+
+            $this->spawnWorker('save', $user, $conf, $sources, $saveDir);
+            error_log('[EinkPush] Auto-save started for user ' . $user . ' -> ' . $saveDir);
+        } catch (Throwable $e) {
+            error_log('[EinkPush] Auto-save error: ' . $e->getMessage());
+        }
+    }
+
+    private function spawnWorker(string $mode, string $user, $conf, array $sources, string $saveDir = ''): void {
+        $epubDir = USERS_PATH . '/' . $user . '/EinkPush/';
+        if (!is_dir($epubDir)) @mkdir($epubDir, 0770, true);
+        $jobId = bin2hex(random_bytes(4));
+        $progressFile = $epubDir . '.push_progress_' . $jobId . '.json';
+        file_put_contents($progressFile, json_encode([
+            'jobId' => $jobId,
+            'mode' => $mode,
+            'endpoint' => '',
+            'epubDir' => $epubDir,
+            'saveDir' => $saveDir,
+            'sources' => $sources,
+            'pushRetries' => 0,
+            'pushRetryDelay' => 0,
+            'screenWidth' => max(100, (int)($conf->EinkPush_screenWidth ?? 480)),
+            'screenHeight' => max(100, (int)($conf->EinkPush_screenHeight ?? 800)),
+            'fontSize' => max(0.5, min(3.0, (float)($conf->EinkPush_fontSize ?? 1.0))),
+            'readabilityUrl' => trim((string)($conf->EinkPush_readability_url ?? '')),
+            'username' => $user,
+            'step' => 'starting',
+            'message' => 'Starting...',
+            'time' => microtime(true),
+        ]), LOCK_EX);
+
+        $workerFile = $this->getPath() . '/FreshExtension_EinkPush_Worker.php';
+        $phpBin = PHP_BINARY ?: '/usr/bin/php';
+        $cmd = '/bin/sh -c "nohup ' . escapeshellarg($phpBin) . ' ' . escapeshellarg($workerFile) . ' ' . escapeshellarg($progressFile) . ' >> /tmp/einkpush_worker.log 2>&1 &"';
+        exec($cmd);
     }
 
     private function checkAutoPush($conf) {

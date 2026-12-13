@@ -37,3 +37,19 @@ Export feeds to EPUB, download or push to your e-ink reader.
 
 ---
 *Vibe-coded with AI.*
+
+## Auto Save to a folder (Calibre ingest / OPDS)
+
+Saves the daily EPUBs into a folder instead of pushing them to a device, for example a
+Calibre-Web(-Automated) ingest folder that is served to your reader over OPDS.
+
+1. Mount the ingest folder into the FreshRSS container, e.g. `- /path/to/cwa-book-ingest:/calibre-ingest`.
+   It must be writable by the web server user (`www-data`).
+2. Make sure FreshRSS refreshes feeds by cron (Docker: set `CRON_MIN`, e.g. `CRON_MIN=*/20`).
+3. In the extension settings: enable the sources you want, then under **Auto Save to Folder**
+   enable *Auto Save*, set the time and the folder (`/calibre-ingest`).
+
+On the first feed refresh after the set time, one EPUB per enabled source is built and copied into the
+folder as `<Source>_<date>.epub` (book title `<Source> - <date>`). Mark-as-read / un-favorite
+options apply after a successful save. It runs for every FreshRSS user that has it enabled, with no
+browser, daemon or device involved. Worker log: `/tmp/einkpush_worker.log`.

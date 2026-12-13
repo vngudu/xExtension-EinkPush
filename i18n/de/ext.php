@@ -129,4 +129,12 @@ return [
     'push_stream_cancel' => 'Abbrechen',
     'push_stream_done' => 'Fertig',
     'push_stream_error' => 'Fehler',
+    'auto_save_title' => 'Automatisch in Ordner speichern',
+    'auto_save_help' => 'Einmal täglich nach der eingestellten Uhrzeit EPUBs für alle aktiven Quellen erzeugen und in einem Ordner speichern (z. B. Calibre-/Calibre-Web-Ingest). Läuft über den FreshRSS-Cron, kein Browser oder Gerät nötig.',
+    'auto_save_enabled' => 'Automatisch speichern',
+    'auto_save_time' => 'Uhrzeit (täglich)',
+    'auto_save_time_help' => 'Läuft beim ersten Feed-Abruf nach dieser Uhrzeit (FreshRSS-Zeitzone).',
+    'save_dir' => 'Zielordner',
+    'save_dir_help' => 'Absoluter Pfad im FreshRSS-Container, beschreibbar für den Webserver-Benutzer (z. B. /calibre-ingest). Der Dateiname enthält das Datum.',
+    'auto_save_last' => 'Zuletzt gespeichert: %s (%s)',
 ];

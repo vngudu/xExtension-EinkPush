@@ -131,6 +131,14 @@ $trans = [
     'push_stream_cancel' => 'Cancel',
     'push_stream_done' => 'Done',
     'push_stream_error' => 'Error',
+    'auto_save_title' => 'Auto Save to Folder',
+    'auto_save_help' => 'Once a day, after the set time, build EPUBs for all enabled sources and save them into a folder (for example a Calibre / Calibre-Web ingest folder). Runs from the FreshRSS feed-refresh cron, so no browser or device is needed.',
+    'auto_save_enabled' => 'Auto Save',
+    'auto_save_time' => 'Save time (daily)',
+    'auto_save_time_help' => 'Runs on the first feed refresh after this time, in your FreshRSS timezone.',
+    'save_dir' => 'Save folder',
+    'save_dir_help' => 'Absolute path inside the FreshRSS container, writable by the web server user (e.g. /calibre-ingest). The file name gets the date, so each day becomes a new book.',
+    'auto_save_last' => 'Last auto save: %s (%s)',
 ];
 
 return $trans;

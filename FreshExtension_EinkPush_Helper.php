@@ -981,7 +981,7 @@ CSS;
         return round($bytes / 1048576, 1) . ' MB';
     }
 
-    private function logPush(string $source, bool $success, string $message): void {
+    public function logPush(string $source, bool $success, string $message): void {
         $resolved = $this->sourceLabel($source);
         $this->addLogEntry($resolved, $success, $message);
     }

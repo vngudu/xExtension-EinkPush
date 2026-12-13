@@ -209,6 +209,37 @@ $history = $helper->getHistory();
                     </div>
                 </div>
 
+                <!-- Auto Save to folder subsection -->
+                <div class="ep-section-separator" style="margin: 20px 0; border: 0; border-top: 1px solid #ddd;"></div>
+                <h3 class="ep-card-form-title"><?= _t('ext.auto_save_title') ?></h3>
+                <p class="ep-mt-10 ep-mb-15"><?= _t('ext.auto_save_help') ?></p>
+
+                <div class="ep-form-group ep-mb-20">
+                    <div class="ep-source-info" style="display: flex; align-items: center; gap: 10px;">
+                        <label class="ep-switch">
+                            <input type="checkbox" name="auto_save_enabled" value="1" <?= !empty($cfg['auto_save_enabled']) ? 'checked' : '' ?>>
+                            <span class="ep-slider"></span>
+                        </label>
+                        <span class="ep-source-name"><?= _t('ext.auto_save_enabled') ?></span>
+                    </div>
+                </div>
+
+                <div class="ep-flex-center-gap-8 ep-mb-15">
+                    <div class="ep-form-group" style="flex:1;">
+                        <label><?= _t('ext.auto_save_time') ?></label>
+                        <input type="time" name="auto_save_time" value="<?= htmlspecialchars($cfg['auto_save_time'] ?? '06:00', ENT_QUOTES) ?>">
+                        <p class="help"><?= _t('ext.auto_save_time_help') ?></p>
+                    </div>
+                    <div class="ep-form-group" style="flex:2;">
+                        <label><?= _t('ext.save_dir') ?></label>
+                        <input type="text" name="save_dir" value="<?= htmlspecialchars($cfg['save_dir'] ?? '', ENT_QUOTES) ?>" placeholder="/calibre-ingest" style="width: 100%;">
+                        <p class="help"><?= _t('ext.save_dir_help') ?></p>
+                    </div>
+                </div>
+                <?php if (!empty($cfg['last_auto_save'])): ?>
+                    <p class="help"><?= _t('ext.auto_save_last', date('Y-m-d H:i', (int)$cfg['last_auto_save']), htmlspecialchars((string)($cfg['last_auto_save_status'] ?? ''), ENT_QUOTES)) ?></p>
+                <?php endif; ?>
+
 
             </div>
         </div>

@@ -84,4 +84,12 @@ return [
     'upload_settings_desc' => 'Configurez où le contenu est téléchargé.',
     'folder_name' => 'Nom du dossier',
     'folder_name_help' => 'Dossier sur votre appareil pour les fichiers EPUB.',
+    'auto_save_title' => 'Enregistrement automatique dans un dossier',
+    'auto_save_help' => 'Une fois par jour, après l\'heure choisie, génère les EPUB des sources actives et les enregistre dans un dossier (par ex. le dossier d\'ingestion Calibre / Calibre-Web). Exécuté par le cron de FreshRSS.',
+    'auto_save_enabled' => 'Enregistrement automatique',
+    'auto_save_time' => 'Heure (quotidienne)',
+    'auto_save_time_help' => 'S\'exécute à la première actualisation des flux après cette heure (fuseau FreshRSS).',
+    'save_dir' => 'Dossier de destination',
+    'save_dir_help' => 'Chemin absolu dans le conteneur FreshRSS, accessible en écriture par le serveur web (ex. /calibre-ingest). Le nom du fichier contient la date.',
+    'auto_save_last' => 'Dernier enregistrement : %s (%s)',
 ];
