@@ -139,6 +139,21 @@ $trans = [
     'save_dir' => 'Save folder',
     'save_dir_help' => 'Absolute path inside the FreshRSS container, writable by the web server user (e.g. /calibre-ingest). The file name gets the date, so each day becomes a new book.',
     'auto_save_last' => 'Last auto save: %s (%s)',
+    'meta_title_section' => 'EPUB Metadata & Cover',
+    'meta_help' => 'Used for every generated EPUB (download, push and auto save). Placeholders: {source}, {date}, {weekday}, {time}, {count} (number of articles).',
+    'meta_title' => 'Title',
+    'meta_date_format' => 'Date format',
+    'meta_date_format_help' => 'PHP date format, e.g. Y-m-d or d.m.Y',
+    'meta_author' => 'Author',
+    'meta_series' => 'Series',
+    'meta_series_help' => 'Optional. Issues are numbered by date (YYYYMMDD), so they sort correctly in Calibre.',
+    'meta_tags' => 'Tags (comma separated)',
+    'meta_publisher' => 'Publisher',
+    'meta_description' => 'Description',
+    'meta_description_placeholder' => 'Articles exported from FreshRSS for offline reading.',
+    'meta_cover' => 'Standard cover',
+    'meta_cover_help' => 'JPEG or PNG, up to 5 MB. Portrait works best (e.g. 600×800). Used as the cover of every EPUB.',
+    'meta_cover_remove' => 'Remove cover',
 ];
 
 return $trans;

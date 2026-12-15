@@ -1,7 +1,7 @@
 <?php
 
 class EinkPushExtension extends Minz_Extension {
-    const VERSION = '1.3.0';
+    const VERSION = '1.4.0';
 
     public function init() {
         $this->registerController('EinkPush');
@@ -171,6 +171,37 @@ class EinkPushExtension extends Minz_Extension {
             $conf->EinkPush_auto_save_time = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $saveTime) ? $saveTime : '06:00';
             $conf->EinkPush_save_dir = rtrim(trim((string) Minz_Request::param('save_dir', '', true)), '/');
 
+            // EPUB metadata
+            $metaText = function (string $name, string $default) {
+                return trim(str_replace(["\r", "\n"], ' ', (string) Minz_Request::param($name, $default, true)));
+            };
+            $conf->EinkPush_meta_title = $metaText('meta_title', '{source} - {date}') ?: '{source} - {date}';
+            $conf->EinkPush_meta_date_format = $metaText('meta_date_format', 'Y-m-d') ?: 'Y-m-d';
+            $conf->EinkPush_meta_author = $metaText('meta_author', 'FreshRSS');
+            $conf->EinkPush_meta_series = $metaText('meta_series', '');
+            $conf->EinkPush_meta_tags = $metaText('meta_tags', '');
+            $conf->EinkPush_meta_publisher = $metaText('meta_publisher', '');
+            $conf->EinkPush_meta_description = $metaText('meta_description', '');
+
+            // Standard cover image (stored next to the generated EPUBs)
+            $coverDir = $this->getEpubDir();
+            if (!empty($_POST['remove_cover'])) {
+                foreach (array_merge(glob($coverDir . 'cover.jpg') ?: [], glob($coverDir . 'cover.png') ?: []) ?: [] as $old) @unlink($old);
+            }
+            $upload = $_FILES['cover_image'] ?? null;
+            if (is_array($upload) && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+                $info = @getimagesize($upload['tmp_name']);
+                $ext = ($info && $info[2] === IMAGETYPE_JPEG) ? 'jpg' : (($info && $info[2] === IMAGETYPE_PNG) ? 'png' : '');
+                if ($ext !== '' && $upload['size'] <= 5 * 1024 * 1024) {
+                    foreach (array_merge(glob($coverDir . 'cover.jpg') ?: [], glob($coverDir . 'cover.png') ?: []) ?: [] as $old) @unlink($old);
+                    if (move_uploaded_file($upload['tmp_name'], $coverDir . 'cover.' . $ext)) {
+                        @chmod($coverDir . 'cover.' . $ext, 0660);
+                    }
+                } else {
+                    error_log('[EinkPush] Cover rejected: must be JPEG/PNG up to 5 MB');
+                }
+            }
+
             // Per-source settings (read directly from $_POST to preserve nested arrays)
             $posted = isset($_POST['sources']) && is_array($_POST['sources']) ? $_POST['sources'] : [];
             $sources = [];
@@ -267,6 +298,14 @@ class EinkPushExtension extends Minz_Extension {
             'save_dir'        => $conf->EinkPush_save_dir,
             'last_auto_save'  => $conf->EinkPush_last_auto_save,
             'last_auto_save_status' => $conf->EinkPush_last_auto_save_status,
+            'meta_title'      => $conf->EinkPush_meta_title,
+            'meta_date_format'=> $conf->EinkPush_meta_date_format,
+            'meta_author'     => $conf->EinkPush_meta_author,
+            'meta_series'     => $conf->EinkPush_meta_series,
+            'meta_tags'       => $conf->EinkPush_meta_tags,
+            'meta_publisher'  => $conf->EinkPush_meta_publisher,
+            'meta_description'=> $conf->EinkPush_meta_description,
+            'cover_file'      => (array_merge(glob($this->getEpubDir() . 'cover.jpg') ?: [], glob($this->getEpubDir() . 'cover.png') ?: []) ?: [''])[0],
         ];
     }
 
@@ -305,6 +344,13 @@ class EinkPushExtension extends Minz_Extension {
             'EinkPush_save_dir'       => '',
             'EinkPush_last_auto_save' => 0,
             'EinkPush_last_auto_save_status' => '',
+            'EinkPush_meta_title'     => '{source} - {date}',
+            'EinkPush_meta_date_format' => 'Y-m-d',
+            'EinkPush_meta_author'    => 'FreshRSS',
+            'EinkPush_meta_series'    => '',
+            'EinkPush_meta_tags'      => '',
+            'EinkPush_meta_publisher' => '',
+            'EinkPush_meta_description' => '',
         ];
         $dirty = false;
         foreach ($defaults as $key => $value) {

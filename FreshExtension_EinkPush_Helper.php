@@ -306,7 +306,6 @@ class EinkPushHelper {
         $langSafe = htmlspecialchars($lang, ENT_QUOTES, 'UTF-8');
 
         $bookId = 'freshrss-einkpush-' . $safeName . '-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4));
-        $bookTitle = $label . ' - ' . date('Y-m-d');
         $css = $this->buildCss();
 
         $chapters = [];
@@ -446,6 +445,10 @@ class EinkPushHelper {
             return null;
         }
 
+        $meta = $this->buildMetadata($label, count($chapters), $lang);
+        $bookTitle = $meta['title'];
+        $cover = $this->findCover();
+
         $zip = new ZipArchive();
         $zipRes = $zip->open($fullPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
         if ($zipRes !== true) {
@@ -462,6 +465,15 @@ class EinkPushHelper {
             . '</container>');
 
         $zip->addFromString('OEBPS/style.css', $css);
+
+        if ($cover !== null) {
+            $zip->addFile($cover['path'], 'OEBPS/' . $cover['file']);
+            $zip->addFromString('OEBPS/cover.xhtml', '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+                . '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="' . $langSafe . '">' . "\n"
+                . '<head><meta charset="UTF-8"/><title>Cover</title>'
+                . '<style>html,body{margin:0;padding:0;height:100%;text-align:center;}img{max-width:100%;max-height:100%;}</style></head>' . "\n"
+                . '<body epub:type="cover"><img src="' . $cover['file'] . '" alt="Cover"/></body></html>');
+        }
 
         foreach ($chapters as $ch) {
             $zip->addFromString('OEBPS/' . $ch['file'], $ch['body']);
@@ -485,6 +497,12 @@ class EinkPushHelper {
         $manifest = '<item id="nav" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>' . "\n"
             . '<item id="css" href="style.css" media-type="text/css"/>' . "\n";
         $spine = '';
+        $coverSpine = '';
+        if ($cover !== null) {
+            $manifest .= '<item id="cover-img" href="' . $cover['file'] . '" media-type="' . $cover['mime'] . '" properties="cover-image"/>' . "\n"
+                . '<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>' . "\n";
+            $coverSpine = '<itemref idref="cover"/>' . "\n";
+        }
         foreach ($chapters as $i => $ch) {
             $itemId = 'ch' . ($i + 1);
             $manifest .= '<item id="' . $itemId . '" href="' . $ch['file'] . '" media-type="application/xhtml+xml"/>' . "\n";
@@ -497,13 +515,14 @@ class EinkPushHelper {
             . '<dc:identifier id="bookid">' . htmlspecialchars($bookId) . '</dc:identifier>'
             . '<dc:title>' . $bookTitleSafe . '</dc:title>'
             . '<dc:language>' . $langSafe . '</dc:language>'
-            . '<dc:creator>FreshRSS</dc:creator>'
-            . '<dc:description>Articles exported from FreshRSS for offline reading.</dc:description>'
+            . $this->buildOpfMetadata($meta)
             . '<meta property="dcterms:modified">' . gmdate('Y-m-d\TH:i:s\Z') . '</meta>'
             . '<meta name="viewport" content="width=' . $this->screenWidth . ', height=' . $this->screenHeight . '"/>'
+            . ($cover !== null ? '<meta name="cover" content="cover-img"/>' : '')
             . '</metadata>' . "\n"
             . '<manifest>' . "\n" . $manifest . '</manifest>' . "\n"
-            . '<spine>' . "\n" . '<itemref idref="nav"/>' . "\n" . $spine . '</spine>' . "\n"
+            . '<spine>' . "\n" . $coverSpine . '<itemref idref="nav"/>' . "\n" . $spine . '</spine>' . "\n"
+            . ($cover !== null ? '<guide><reference type="cover" title="Cover" href="cover.xhtml"/></guide>' . "\n" : '')
             . '</package>';
         $zip->addFromString('OEBPS/content.opf', $opf);
 
@@ -943,6 +962,89 @@ a {
     color: #555;
 }
 CSS;
+    }
+
+    /** Read an EinkPush_meta_* setting of the current user. */
+    private function metaSetting(string $key, string $default): string {
+        $conf = null;
+        if (class_exists('FreshRSS_Context') && isset(FreshRSS_Context::$user_conf)) {
+            $conf = FreshRSS_Context::$user_conf;
+        }
+        if ($conf === null) return $default;
+        $value = $conf->{'EinkPush_meta_' . $key};
+        return is_string($value) ? $value : $default;
+    }
+
+    /**
+     * Book metadata from the user's settings, with placeholders filled in:
+     * {source}, {date}, {weekday}, {time}, {count}
+     */
+    private function buildMetadata(string $label, int $count, string $lang): array {
+        $now = time();
+        $dateFormat = $this->metaSetting('date_format', 'Y-m-d') ?: 'Y-m-d';
+        $weekday = date('l', $now);
+        if (class_exists('IntlDateFormatter')) {
+            $fmt = new IntlDateFormatter($lang, IntlDateFormatter::NONE, IntlDateFormatter::NONE, null, null, 'EEEE');
+            $weekday = $fmt->format($now) ?: $weekday;
+        }
+        $vars = [
+            '{source}'  => $label,
+            '{date}'    => date($dateFormat, $now),
+            '{weekday}' => $weekday,
+            '{time}'    => date('H:i', $now),
+            '{count}'   => (string) $count,
+        ];
+        $fill = function (string $template) use ($vars): string {
+            return trim(strtr($template, $vars));
+        };
+        $tags = [];
+        foreach (explode(',', $this->metaSetting('tags', '')) as $tag) {
+            $tag = $fill($tag);
+            if ($tag !== '') $tags[] = $tag;
+        }
+        return [
+            'title'       => $fill($this->metaSetting('title', '{source} - {date}') ?: '{source} - {date}') ?: $label,
+            'author'      => $fill($this->metaSetting('author', 'FreshRSS')),
+            'series'      => $fill($this->metaSetting('series', '')),
+            'seriesIndex' => date('Ymd', $now),
+            'tags'        => $tags,
+            'publisher'   => $fill($this->metaSetting('publisher', '')),
+            'description' => $fill($this->metaSetting('description', '')) ?: 'Articles exported from FreshRSS for offline reading.',
+            'date'        => date('Y-m-d', $now),
+        ];
+    }
+
+    /** Dublin Core + Calibre series metadata for content.opf */
+    private function buildOpfMetadata(array $meta): string {
+        $e = function (string $s): string {
+            return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        };
+        $out = '';
+        if ($meta['author'] !== '') $out .= '<dc:creator>' . $e($meta['author']) . '</dc:creator>';
+        if ($meta['publisher'] !== '') $out .= '<dc:publisher>' . $e($meta['publisher']) . '</dc:publisher>';
+        $out .= '<dc:date>' . $e($meta['date']) . '</dc:date>';
+        $out .= '<dc:description>' . $e($meta['description']) . '</dc:description>';
+        foreach ($meta['tags'] as $tag) $out .= '<dc:subject>' . $e($tag) . '</dc:subject>';
+        if ($meta['series'] !== '') {
+            // Calibre reads calibre:series; EPUB3 readers read belongs-to-collection
+            $out .= '<meta name="calibre:series" content="' . $e($meta['series']) . '"/>'
+                . '<meta name="calibre:series_index" content="' . $e($meta['seriesIndex']) . '"/>'
+                . '<meta property="belongs-to-collection" id="series">' . $e($meta['series']) . '</meta>'
+                . '<meta refines="#series" property="collection-type">series</meta>'
+                . '<meta refines="#series" property="group-position">' . $e($meta['seriesIndex']) . '</meta>';
+        }
+        return $out;
+    }
+
+    /** Standard cover uploaded in the settings (cover.jpg / cover.png in the output dir). */
+    private function findCover(): ?array {
+        foreach (['jpg' => 'image/jpeg', 'png' => 'image/png'] as $ext => $mime) {
+            $path = $this->outputDir . 'cover.' . $ext;
+            if (is_readable($path)) {
+                return ['path' => $path, 'file' => 'cover.' . $ext, 'mime' => $mime];
+            }
+        }
+        return null;
     }
 
     public function sourceLabel(string $key): string {

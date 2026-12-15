@@ -68,7 +68,7 @@ $history = $helper->getHistory();
         <button type="button" class="ep-nav-item" data-target="history"><?= _t('ext.nav_history') ?></button>
     </nav>
 
-    <form method="post" action="<?= _url('extension', 'configure', 'e', 'EinkPush') ?>" id="ep-config-form">
+    <form method="post" enctype="multipart/form-data" action="<?= _url('extension', 'configure', 'e', 'EinkPush') ?>" id="ep-config-form">
         <input type="hidden" name="_csrf" value="<?= FreshRSS_Auth::csrfToken() ?>">
         <input type="hidden" name="ep_tab" id="ep_tab_hidden" value="<?= htmlspecialchars(Minz_Request::param('ep_tab', '', true)) ?>">
 
@@ -318,6 +318,64 @@ $history = $helper->getHistory();
                     </label>
                     <p class="help"><?= _t('ext.show_sidebar_button_help') ?></p>
                 </div>
+                </div>
+
+                <!-- EPUB metadata & cover -->
+                <hr class="ep-section-separator" style="margin: 25px 0; border: 0; border-top: 1px solid #ddd;">
+                <h3 class="ep-card-form-title"><?= _t('ext.meta_title_section') ?></h3>
+                <p class="help ep-mb-15"><?= _t('ext.meta_help') ?></p>
+
+                <div class="ep-flex-center-gap-8 ep-mb-15">
+                    <div class="ep-form-group" style="flex:2;">
+                        <label><?= _t('ext.meta_title') ?></label>
+                        <input type="text" name="meta_title" value="<?= htmlspecialchars($cfg['meta_title'] ?? '{source} - {date}', ENT_QUOTES) ?>" placeholder="{source} - {date}" style="width: 100%;">
+                    </div>
+                    <div class="ep-form-group" style="flex:1;">
+                        <label><?= _t('ext.meta_date_format') ?></label>
+                        <input type="text" name="meta_date_format" value="<?= htmlspecialchars($cfg['meta_date_format'] ?? 'Y-m-d', ENT_QUOTES) ?>" placeholder="Y-m-d">
+                        <p class="help"><?= _t('ext.meta_date_format_help') ?></p>
+                    </div>
+                </div>
+                <div class="ep-flex-center-gap-8 ep-mb-15">
+                    <div class="ep-form-group" style="flex:1;">
+                        <label><?= _t('ext.meta_author') ?></label>
+                        <input type="text" name="meta_author" value="<?= htmlspecialchars($cfg['meta_author'] ?? 'FreshRSS', ENT_QUOTES) ?>" placeholder="FreshRSS" style="width: 100%;">
+                    </div>
+                    <div class="ep-form-group" style="flex:1;">
+                        <label><?= _t('ext.meta_series') ?></label>
+                        <input type="text" name="meta_series" value="<?= htmlspecialchars($cfg['meta_series'] ?? '', ENT_QUOTES) ?>" placeholder="RSS Zeitung" style="width: 100%;">
+                        <p class="help"><?= _t('ext.meta_series_help') ?></p>
+                    </div>
+                </div>
+                <div class="ep-flex-center-gap-8 ep-mb-15">
+                    <div class="ep-form-group" style="flex:1;">
+                        <label><?= _t('ext.meta_tags') ?></label>
+                        <input type="text" name="meta_tags" value="<?= htmlspecialchars($cfg['meta_tags'] ?? '', ENT_QUOTES) ?>" placeholder="news, rss" style="width: 100%;">
+                    </div>
+                    <div class="ep-form-group" style="flex:1;">
+                        <label><?= _t('ext.meta_publisher') ?></label>
+                        <input type="text" name="meta_publisher" value="<?= htmlspecialchars($cfg['meta_publisher'] ?? '', ENT_QUOTES) ?>" style="width: 100%;">
+                    </div>
+                </div>
+                <div class="ep-form-group ep-mb-15">
+                    <label><?= _t('ext.meta_description') ?></label>
+                    <input type="text" name="meta_description" value="<?= htmlspecialchars($cfg['meta_description'] ?? '', ENT_QUOTES) ?>" placeholder="<?= _t('ext.meta_description_placeholder') ?>" style="width: 100%;">
+                </div>
+
+                <div class="ep-form-group ep-mb-15">
+                    <label><?= _t('ext.meta_cover') ?></label>
+                    <?php if (!empty($cfg['cover_file']) && is_readable($cfg['cover_file'])): ?>
+                        <?php $coverMime = substr($cfg['cover_file'], -4) === '.png' ? 'image/png' : 'image/jpeg'; ?>
+                        <div class="ep-mb-10">
+                            <img src="data:<?= $coverMime ?>;base64,<?= base64_encode((string) file_get_contents($cfg['cover_file'])) ?>" alt="" style="max-height: 180px; border: 1px solid #ddd;">
+                        </div>
+                        <label class="ep-checkbox-group ep-flex-center-gap-8 ep-mb-10">
+                            <input type="checkbox" name="remove_cover" value="1">
+                            <span><?= _t('ext.meta_cover_remove') ?></span>
+                        </label>
+                    <?php endif; ?>
+                    <input type="file" name="cover_image" accept="image/jpeg,image/png">
+                    <p class="help"><?= _t('ext.meta_cover_help') ?></p>
                 </div>
             </div>
         </div>
